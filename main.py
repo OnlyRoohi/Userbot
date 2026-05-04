@@ -307,14 +307,45 @@ async def spam_raid(client, chat_id, target_id, user_id):
 
         await asyncio.sleep(1)
 
+RAID_START = "AAB MARNA MAT TU NAHI TO DEKH LE"
+RAID_STOP = "DAFAN SPEED LEKE AJA"
+
+
 @bot.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
     await message.reply_text(
         "👋 **Welcome to the Userbot Deployer!**\n\n"
         "To connect your account, use /connect.\n"
-        "**Warning:** This will generate a session string for your account."
+        "**Warning:** This will generate a session string for your account.",
+        reply_markup=InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
+                InlineKeyboardButton("📂 Source Code", url="https://i.ibb.co/chvrnyZL/image.jpg")
+            ],
+            [
+                InlineKeyboardButton("⚡ Speed", callback_data="speed_info")
+            ],
+            [
+                InlineKeyboardButton("💀 Raid Command", callback_data="raid_info")
+            ]
+        ])
     )
 
+
+@bot.on_callback_query(filters.regex("speed_info"))
+async def speed_info(client, callback_query):
+    await callback_query.answer(
+        "TERA BAAP SE JADA SPEED HA ISKA",
+        show_alert=True
+    )
+
+
+@bot.on_callback_query(filters.regex("raid_info"))
+async def raid_info(client, callback_query):
+    await callback_query.answer(
+        f"RAID START:\n{RAID_START}\n\nRAID STOP:\n{RAID_STOP}",
+        show_alert=True
+    )
 @bot.on_message(filters.command("connect") & filters.private)
 async def connect_cmd(client, message):
     user_steps[message.from_user.id] = {"step": "awaiting_phone"}
