@@ -286,7 +286,7 @@ def add_userbot_handlers(client, user_id):
             await m.reply_text("GOOD NOGHT SABKO")
             print(f"[RAID] user={user_id} stopped raid")
 
-    @client.on_message(filters.command("ping", prefixes="."))
+    @client.on_message(filters.command("status", prefixes="."))
     async def ping_handler(c, m):
         await m.reply_text("READY TO DISTROYER SIR\nMADARA BY DEFAULTERS")
 
