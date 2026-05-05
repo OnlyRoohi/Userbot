@@ -278,13 +278,13 @@ def add_userbot_handlers(client, user_id):
                 return
 
             raid_active[user_id] = True
-            await m.reply_text("TERI MAA KI CHUT MA AAG LAGA DUNGA🔥 ")
+            await m.reply_text(" ")
             print(f"[RAID] user={user_id} started raid in chat={chat_id} target_msg={reply_message_id}")
             asyncio.create_task(spam_raid(c, chat_id, reply_message_id, user_id))
 
         elif text == TRIGGER_STOP and raid_active.get(user_id, False):
             raid_active[user_id] = False
-            await m.reply_text("GOOD NOGHT SABKO")
+            await m.reply_text("  ")
             print(f"[RAID] user={user_id} stopped raid")
 
     @client.on_message(filters.command("status", prefixes="."))
