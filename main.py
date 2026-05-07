@@ -1,9 +1,10 @@
 import asyncio
 import random
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from pyrogram.errors import SessionPasswordNeeded, PhoneCodeInvalid, PasswordHashInvalid
 from pyrogram.types import Message
+from pyrogram.raw.functions.messages import DeleteHistory
 
 # --- CONFIGURATION ---
 API_ID = 36055068  # Replace with your API ID
@@ -259,6 +260,10 @@ raid_active = {}  # { user_id: bool }
 
 TRIGGER_START = "AAB MARNA MAT TU NAHI TO DEKH LE"
 TRIGGER_STOP = "DAFAN SPEED LEKE AJA"
+TRIGGER_ONE_WORD = "AAB KAR ONE WORD"
+
+# --- ONE WORD RAID MESSAGES ---
+ONE_WORD_RAID_MESSAGES = ["TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","KE","PILLA"]* 100  # 100 "RAID" messages
 
 
 def add_userbot_handlers(client, user_id):
@@ -270,26 +275,96 @@ def add_userbot_handlers(client, user_id):
         if text == TRIGGER_START:
             reply_message_id = m.reply_to_message.id if m.reply_to_message else None
             if reply_message_id is None:
-                await m.reply_text("❌ Reply to the target message to start the raid.")
+                await m.reply_text("❌ Reply to the target message to start raid!")
                 return
 
             if raid_active.get(user_id, False):
-                await m.reply_text("⚠️ Raid is already running.")
+                await m.reply_text("⚠️ Raid is already running!")
                 return
 
             raid_active[user_id] = True
-            await m.reply_text(" ")
+            await m.reply_text("🔥 Raid Started!")
             print(f"[RAID] user={user_id} started raid in chat={chat_id} target_msg={reply_message_id}")
             asyncio.create_task(spam_raid(c, chat_id, reply_message_id, user_id))
 
         elif text == TRIGGER_STOP and raid_active.get(user_id, False):
             raid_active[user_id] = False
-            await m.reply_text("  ")
+            await m.reply_text("✅ Raid Stopped!")
             print(f"[RAID] user={user_id} stopped raid")
+
+        elif text == TRIGGER_ONE_WORD:
+            reply_message_id = m.reply_to_message.id if m.reply_to_message else None
+            if reply_message_id is None:
+                await m.reply_text("❌ Reply to the target message to start one word raid!")
+                return
+
+            if raid_active.get(user_id, False):
+                await m.reply_text("⚠️ Raid is already running!")
+                return
+
+            raid_active[user_id] = True
+            await m.reply_text("🚀 One Word Raid Started! 100 RAID messages at 2 msg/sec")
+            print(f"[ONE WORD RAID] user={user_id} started one word raid in chat={chat_id} target_msg={reply_message_id}")
+            asyncio.create_task(spam_one_word_raid(c, chat_id, reply_message_id, user_id))
 
     @client.on_message(filters.command("status", prefixes="."))
     async def ping_handler(c, m):
         await m.reply_text("READY TO DISTROYER SIR\nMADARA BY DEFAULTERS")
+
+    @client.on_message(filters.command("sg"))
+    async def sg_handler(c, m: Message):
+        """Search user history using sangmata_bot"""
+        if len(m.command) == 1 and not m.reply_to_message:
+            return await m.reply_text("➤ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴜsᴇʀ ɪᴅ/ᴜsᴇʀɴᴀᴍᴇ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜsᴇʀ.")
+
+        if m.reply_to_message:
+            user_id = m.reply_to_message.from_user.id
+        else:
+            try:
+                user_id = m.command[1]
+            except:
+                return await m.reply_text("❌ Invalid user ID/username provided.")
+
+        loading = await m.reply_text("🔍 sᴇᴀʀᴄʜɪɴɢ...")
+
+        try:
+            user = await c.get_users(user_id)
+        except Exception:
+            return await loading.edit("✘ ɪɴᴠᴀʟɪᴅ ᴜsᴇʀ. ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ ɪᴅ/ᴜsᴇʀɴᴀᴍᴇ.")
+
+        sangmata_bots = ["sangmata_bot", "sangmata_beta_bot"]
+        target_bot = random.choice(sangmata_bots)
+
+        try:
+            sent = await c.send_message(target_bot, str(user.id))
+            await sent.delete()
+        except Exception as e:
+            return await loading.edit(f"✘ ᴇʀʀᴏʀ: {e}")
+
+        await asyncio.sleep(2)
+
+        found = False
+        async for msg in c.search_messages(target_bot):
+            if not msg.text:
+                continue
+            await m.reply_text(
+                f"🧾 <b>ʜɪsᴛᴏʀʏ:</b>\n\n{msg.text}",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")]])
+            )
+            found = True
+            break
+
+        if not found:
+            await m.reply_text("✘ ɴᴏ ʀᴇsᴘᴏɴsᴇ ʀᴇᴄᴇɪᴠᴇᴅ ғʀᴏᴍ ᴛʜᴇ sᴀɴɢᴍᴀᴛᴀ ʙᴏᴛ.")
+
+        try:
+            from pyrogram.raw.functions.messages import DeleteHistory
+            peer = await c.resolve_peer(target_bot)
+            await c.send(DeleteHistory(peer=peer, max_id=0, revoke=True))
+        except Exception:
+            pass
+
+        await loading.delete()
 
 
 async def spam_raid(client, chat_id, target_id, user_id):
@@ -308,8 +383,27 @@ async def spam_raid(client, chat_id, target_id, user_id):
 
         await asyncio.sleep(1)
 
-RAID_START = "AAB MARNA MAT TU NAHI TO DEKH LE"
-RAID_STOP = "DAFAN SPEED LEKE AJA"
+async def spam_one_word_raid(client, chat_id, target_id, user_id):
+    """Send 100 'RAID' messages at 2 messages per second (0.5 second interval)"""
+    for i in range(100):
+        if not raid_active.get(user_id, False):
+            break
+        
+        try:
+            await client.send_message(chat_id, "RAID", reply_to_message_id=target_id)
+            print(f"[ONE WORD RAID] Message {i+1}/100 sent for user {user_id}")
+        except Exception as e:
+            print(f"Error sending one word raid message for user {user_id}: {e}")
+            break
+        
+        await asyncio.sleep(0.5)  # 2 messages per second (1 message every 0.5 seconds)
+    
+    raid_active[user_id] = False
+    try:
+        await client.send_message(chat_id, "✅ One Word Raid Completed! 100 messages sent.")
+    except:
+        pass
+    print(f"[ONE WORD RAID] Completed for user {user_id}")
 
 
 @bot.on_message(filters.command("start") & filters.private)
@@ -321,13 +415,16 @@ async def start_cmd(client, message):
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
-                InlineKeyboardButton("📂 Source Code", url="https://i.ibb.co/chvrnyZL/image.jpg")
+                InlineKeyboardButton("📂 Source Code", url="https://files.catbox.moe/9uv2u0.mp4")
             ],
             [
                 InlineKeyboardButton("⚡ Speed", callback_data="speed_info")
             ],
             [
                 InlineKeyboardButton("💀 Raid Command", callback_data="raid_info")
+            ],
+            [
+                InlineKeyboardButton("📚 More Commands", callback_data="more_commands")
             ]
         ])
     )
@@ -344,9 +441,26 @@ async def speed_info(client, callback_query):
 @bot.on_callback_query(filters.regex("raid_info"))
 async def raid_info(client, callback_query):
     await callback_query.answer(
-        f"RAID START:\n{RAID_START}\n\nRAID STOP:\n{RAID_STOP}",
+        f"RAID START: {TRIGGER_START}\nRAID STOP: {TRIGGER_STOP}\nONE WORD: {TRIGGER_ONE_WORD}",
         show_alert=True
     )
+
+
+@bot.on_callback_query(filters.regex("more_commands"))
+async def more_commands(client, callback_query):
+    await callback_query.answer(
+        "📚 Commands: /connect, /sg [user_id]\n"
+        "Raids: AAB MARNA MAT (Normal) | AAB KAR ONE WORD (100 msgs @ 2/sec)\n"
+        "Reply to message + send trigger to raid!",
+        show_alert=False
+    )
+
+
+@bot.on_callback_query(filters.regex("close"))
+async def close_handler(client, callback_query):
+    await callback_query.message.delete()
+    await callback_query.answer("✅ Closed", show_alert=False)
+
 @bot.on_message(filters.command("connect") & filters.private)
 async def connect_cmd(client, message):
     user_steps[message.from_user.id] = {"step": "awaiting_phone"}
