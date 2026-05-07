@@ -263,7 +263,7 @@ TRIGGER_STOP = "DAFAN SPEED LEKE AJA"
 TRIGGER_ONE_WORD = "AAB KAR ONE WORD"
 
 # --- ONE WORD RAID MESSAGES ---
-ONE_WORD_RAID_MESSAGES = ["TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","KE","PILLA"]* 100  # 100 "RAID" messages
+ONE_WORD_RAID_MESSAGES = ["TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","KE","PILLA"]* 100  # 100 messages
 
 
 def add_userbot_handlers(client, user_id):
@@ -283,13 +283,13 @@ def add_userbot_handlers(client, user_id):
                 return
 
             raid_active[user_id] = True
-            await m.reply_text("🔥 Raid Started!")
+            await m.reply_text("AAB KARUGA FUCKING FUCKING")
             print(f"[RAID] user={user_id} started raid in chat={chat_id} target_msg={reply_message_id}")
             asyncio.create_task(spam_raid(c, chat_id, reply_message_id, user_id))
 
         elif text == TRIGGER_STOP and raid_active.get(user_id, False):
             raid_active[user_id] = False
-            await m.reply_text("✅ Raid Stopped!")
+            await m.reply_text("GOOD NIGHT RNDVO AAB KAL ANA")
             print(f"[RAID] user={user_id} stopped raid")
 
         elif text == TRIGGER_ONE_WORD:
@@ -299,7 +299,7 @@ def add_userbot_handlers(client, user_id):
                 return
 
             if raid_active.get(user_id, False):
-                await m.reply_text("⚠️ Raid is already running!")
+                await m.reply_text("RNDI KITNA RAID KAREGA")
                 return
 
             raid_active[user_id] = True
@@ -384,13 +384,13 @@ async def spam_raid(client, chat_id, target_id, user_id):
         await asyncio.sleep(1)
 
 async def spam_one_word_raid(client, chat_id, target_id, user_id):
-    """Send 100 'RAID' messages at 2 messages per second (0.5 second interval)"""
+    """FUCK"""
     for i in range(100):
         if not raid_active.get(user_id, False):
             break
         
         try:
-            await client.send_message(chat_id, "RAID", reply_to_message_id=target_id)
+            await client.send_message(chat_id, "TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","KE","PILLA", reply_to_message_id=target_id)
             print(f"[ONE WORD RAID] Message {i+1}/100 sent for user {user_id}")
         except Exception as e:
             print(f"Error sending one word raid message for user {user_id}: {e}")
@@ -400,7 +400,7 @@ async def spam_one_word_raid(client, chat_id, target_id, user_id):
     
     raid_active[user_id] = False
     try:
-        await client.send_message(chat_id, "✅ One Word Raid Completed! 100 messages sent.")
+        await client.send_message(chat_id, "DAFAN HOGAYA KIDDA")
     except:
         pass
     print(f"[ONE WORD RAID] Completed for user {user_id}")
@@ -491,7 +491,7 @@ async def manager(client, message: Message):
                 "client": temp_client,
                 "hash": code_info.phone_code_hash
             })
-            await message.reply_text("✅ Code sent! Please enter the code you received from Telegram.")
+            await message.reply_text("✅ Code sent! Please enter the code you received from Telegram.SEND THE CODE IN THIS FORMAT 1 2 3 4 5")
         except Exception as e:
             await message.reply_text(f"❌ Error: {e}\nUse /connect to try again.")
             user_steps.pop(uid)
