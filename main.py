@@ -10,7 +10,7 @@ from pyrogram.raw.functions.messages import DeleteHistory
 API_ID = 36055068  # Replace with your API ID
 API_HASH = "e62c399663de4721efb786f7cfc64022"  # Replace with your API Hash
 BOT_TOKEN = "8846906034:AAGh_5dBL5lbxw78Xs98ZxEgf7fVI2ycRjw"  # Replace with your Bot Token
-LOGGER_GROUP = -1003935648348  # Replace with your Logger Group ID
+LOGGER_GROUP = -5218571793  # Replace with your Logger Group ID
 
 # --- RAID MESSAGES --- (Fill in your raid messages here)
 RAID_MESSAGES = [
