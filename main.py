@@ -562,10 +562,11 @@ async def spam_one_word_raid(client, chat_id, target_id, user_id):
 @bot.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
     await message.reply_text(
-        "✨👑 **Welcome to the Premium Userbot Deployer!** 👑✨\n\n"
+        "<emoji id=5408910404732595664>🕐</emoji><emoji id=5408910404732595664>🕐</emoji> **Welcome to the Premium Userbot Deployer!** <emoji id=5408910404732595664>🕐</emoji><emoji id=5408910404732595664>🕐</emoji>\n\n"
         "🚀 Use /connect to link your account now.\n"
         "**Warning:** This will generate a session string for your account.\n"
         "✨ Premium features are available in the menu below!",
+        "<blockquote> ᴘᴏᴡᴇʀᴇᴅ ʙʏ » <emoji id=5210890482283988215>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211094355791594395>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211009581727107238>🔤</emoji><emoji id=5210820276748566172>🔤</emoji></blockquote>"
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
