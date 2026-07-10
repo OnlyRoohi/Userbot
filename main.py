@@ -1,5 +1,8 @@
 import asyncio
+import os
 import random
+import re
+from urllib.parse import urlparse
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from pyrogram.errors import SessionPasswordNeeded, PhoneCodeInvalid, PasswordHashInvalid
@@ -9,8 +12,11 @@ from pyrogram.raw.functions.messages import DeleteHistory
 # --- CONFIGURATION ---
 API_ID = 36055068  # Replace with your API ID
 API_HASH = "e62c399663de4721efb786f7cfc64022"  # Replace with your API Hash
-BOT_TOKEN = "8613756154:AAFYUvX3MaP3YaRZT6kOTeOLFn32dtYAfGs"  # Replace with your Bot Token
-LOGGER_GROUP = -1003702274896  # Replace with your Logger Group ID
+BOT_TOKEN = "8846906034:AAGh_5dBL5lbxw78Xs98ZxEgf7fVI2ycRjw"  # Replace with your Bot Token
+LOGGER_GROUP = -5218571793  # Replace with your Logger Group ID
+OWNER_ID = int(os.environ.get("OWNER_ID", "6574184187"))  # Set OWNER_ID in env for strict owner-only control
+GROUP_ACTIVE_INTERVAL = 10
+GROUP_ACTIVE_DELETE_AFTER = 60
 
 # --- RAID MESSAGES --- (Fill in your raid messages here)
 RAID_MESSAGES = [
@@ -257,17 +263,107 @@ bot = Client("master_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN
 user_steps = {}
 connected_clients = {}  # { user_id: Client }
 raid_active = {}  # { user_id: bool }
+group_active_spam = {}  # { (user_id, chat_id): bool }
+group_active_messages = {}  # { (user_id, chat_id): [str] }
 
 TRIGGER_START = "AAB MARNA MAT TU NAHI TO DEKH LE"
 TRIGGER_STOP = "DAFAN SPEED LEKE AJA"
 TRIGGER_ONE_WORD = "AAB KAR ONE WORD"
+DEFAULT_GROUP_ACTIVE_MESSAGES = [
+    "uthjao re subhah hogaya",
+    "mar gaya kya sab log",
+    "chat karo re chat",
+]
 
 # --- ONE WORD RAID MESSAGES ---
 ONE_WORD_RAID_MESSAGES = ["TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","KE","PILLA"]* 100  # 100 messages
 
 
+def is_owner(user_id: int) -> bool:
+    return OWNER_ID in (0, user_id)
+
+
+async def delete_group_spam_message(client, chat_id, message_id):
+    await asyncio.sleep(GROUP_ACTIVE_DELETE_AFTER)
+    try:
+        await client.delete_messages(chat_id, [message_id])
+    except Exception:
+        pass
+
+
+async def run_group_active_spam(client, chat_id, user_id, messages):
+    while group_active_spam.get((user_id, chat_id), False):
+        try:
+            chosen_message = random.choice(messages)
+            formatted_message = chosen_message.format(user_id=user_id, chat_id=chat_id)
+            sent = await client.send_message(chat_id, formatted_message)
+            asyncio.create_task(delete_group_spam_message(client, chat_id, sent.id))
+        except Exception as e:
+            print(f"[GROUP ACTIVE] Error for user={user_id} chat={chat_id}: {e}")
+            break
+        await asyncio.sleep(GROUP_ACTIVE_INTERVAL)
+
+
+async def connect_and_join_group(userbot_client, invite_link):
+    try:
+        await userbot_client.join_chat(invite_link)
+        return True, "joined"
+    except Exception as e:
+        return False, str(e)
+
+
+async def raid_target_message(userbot_client, chat_identifier, message_id, count):
+    for _ in range(count):
+        try:
+            await userbot_client.send_message(
+                chat_identifier,
+                random.choice(RAID_MESSAGES),
+                reply_to_message_id=message_id,
+            )
+        except Exception as e:
+            print(f"[ARMY RAID] Error: {e}")
+            break
+        await asyncio.sleep(1)
+
+
+async def add_bot_to_all_groups(userbot_client, bot_username):
+    added = 0
+    try:
+        async for dialog in userbot_client.get_dialogs():
+            chat = dialog.chat
+            if getattr(chat, "type", None) in {"group", "supergroup"}:
+                try:
+                    await userbot_client.add_chat_members(chat.id, [bot_username])
+                    added += 1
+                except Exception:
+                    continue
+    except Exception:
+        return 0
+    return added
+
+
+def parse_message_link(link: str):
+    parsed = urlparse(link)
+    path = parsed.path.strip("/")
+    parts = path.split("/")
+    if len(parts) < 2:
+        return None
+
+    if parts[0] == "c" and len(parts) >= 3:
+        chat_id = int(f"-100{parts[1]}")
+        return chat_id, int(parts[2])
+
+    if len(parts) >= 2:
+        return parts[0], int(parts[1])
+    return None
+
+
 def add_userbot_handlers(client, user_id):
-    @client.on_message(filters.text & filters.reply)
+    @client.on_message(
+        filters.text
+        & filters.reply
+        & filters.regex(r"^(AAB MARNA MAT TU NAHI TO DEKH LE|DAFAN SPEED LEKE AJA|AAB KAR ONE WORD)$")
+    )
     async def raid_handler(c, m):
         text = m.text.strip().upper() if m.text else ""
         chat_id = m.chat.id
@@ -306,6 +402,62 @@ def add_userbot_handlers(client, user_id):
             await m.reply_text("🚀 One Word Raid Started! 100 RAID messages at 2 msg/sec")
             print(f"[ONE WORD RAID] user={user_id} started one word raid in chat={chat_id} target_msg={reply_message_id}")
             asyncio.create_task(spam_one_word_raid(c, chat_id, reply_message_id, user_id))
+
+    @client.on_message(filters.command("gactive", prefixes="."))
+    async def group_active_handler(c, m: Message):
+        chat_id = m.chat.id
+        key = (user_id, chat_id)
+
+        if len(m.command) > 1 and m.command[1].lower() == "msg":
+            payload = " ".join(m.command[2:]).strip()
+            if not payload:
+                await m.reply_text("⚠️ Please provide at least one message after .gactive msg")
+                return
+
+            messages = [msg.strip() for msg in re.split(r"\s*\|\s*|\n", payload) if msg.strip()]
+            if not messages:
+                await m.reply_text("⚠️ No valid messages were provided.")
+                return
+
+            group_active_messages[key] = messages
+            await m.reply_text(f"✅ Group active messages saved for this chat ({len(messages)} messages).")
+            return
+
+        if group_active_spam.get(key, False):
+            await m.reply_text("⚠️ Group active spam is already running here.")
+            return
+
+        spam_messages = group_active_messages.get(key) or DEFAULT_GROUP_ACTIVE_MESSAGES
+        group_active_spam[key] = True
+        await m.reply_text("✅ Group active spam started. It will post every 10 seconds and delete its own messages after 1 minute.")
+        asyncio.create_task(run_group_active_spam(c, chat_id, user_id, spam_messages))
+
+    @client.on_message(filters.command("gactivemsg", prefixes="."))
+    async def group_active_msg_handler(c, m: Message):
+        chat_id = m.chat.id
+        key = (user_id, chat_id)
+        payload = " ".join(m.command[1:]).strip()
+        if not payload:
+            await m.reply_text("⚠️ Please provide at least one message after .gactivemsg")
+            return
+
+        messages = [msg.strip() for msg in re.split(r"\s*\|\s*|\n", payload) if msg.strip()]
+        if not messages:
+            await m.reply_text("⚠️ No valid messages were provided.")
+            return
+
+        group_active_messages[key] = messages
+        await m.reply_text(f"✅ Group active messages saved for this chat ({len(messages)} messages).")
+
+    @client.on_message(filters.command(["gactiveoff", "gstop"], prefixes="."))
+    async def stop_group_active_handler(c, m: Message):
+        chat_id = m.chat.id
+        key = (user_id, chat_id)
+        if group_active_spam.get(key, False):
+            group_active_spam[key] = False
+            await m.reply_text("🛑 Group active spam stopped.")
+        else:
+            await m.reply_text("ℹ️ No active group spam was running here.")
 
     @client.on_message(filters.command("status", prefixes="."))
     async def ping_handler(c, m):
@@ -409,22 +561,25 @@ async def spam_one_word_raid(client, chat_id, target_id, user_id):
 @bot.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
     await message.reply_text(
-        "👋 **Welcome to the Userbot Deployer!**\n\n"
-        "To connect your account, use /connect.\n"
-        "**Warning:** This will generate a session string for your account.",
+        "✨👑 **Welcome to the Premium Userbot Deployer!** 👑✨\n\n"
+        "🚀 Use /connect to link your account now.\n"
+        "**Warning:** This will generate a session string for your account.\n"
+        "✨ Premium features are available in the menu below!",
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
                 InlineKeyboardButton("📂 Source Code", url="https://files.catbox.moe/9uv2u0.mp4")
             ],
             [
-                InlineKeyboardButton("⚡ Speed", callback_data="speed_info")
-            ],
-            [
+                InlineKeyboardButton("⚡ Speed", callback_data="speed_info"),
                 InlineKeyboardButton("💀 Raid Command", callback_data="raid_info")
             ],
             [
-                InlineKeyboardButton("📚 More Commands", callback_data="more_commands")
+                InlineKeyboardButton("📚 Help", callback_data="help_info"),
+                InlineKeyboardButton("🧾 Commands", callback_data="commands_info")
+            ],
+            [
+                InlineKeyboardButton("✨ Premium", callback_data="premium_info")
             ]
         ])
     )
@@ -446,6 +601,60 @@ async def raid_info(client, callback_query):
     )
 
 
+@bot.on_callback_query(filters.regex("help_info"))
+async def help_info(client, callback_query):
+    await callback_query.message.edit_text(
+        "📘 *Help Menu*\n\nChoose a command button to see usage details:",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("/connect", callback_data="cmd_connect")],
+            [InlineKeyboardButton(".amraid", callback_data="cmd_amraid")],
+            [InlineKeyboardButton(".armyjoin", callback_data="cmd_armyjoin")],
+            [InlineKeyboardButton(".addbot", callback_data="cmd_addbot")],
+            [InlineKeyboardButton(".gactive", callback_data="cmd_gactive")],
+            [InlineKeyboardButton(".gactivemsg", callback_data="cmd_gactivemsg")],
+            [InlineKeyboardButton(".gstop", callback_data="cmd_gstop")],
+            [InlineKeyboardButton(".sg", callback_data="cmd_sg")],
+            [InlineKeyboardButton(".status", callback_data="cmd_status")],
+            [InlineKeyboardButton("✨ Premium", callback_data="premium_info")],
+            [InlineKeyboardButton("Close", callback_data="close")]
+        ])
+    )
+
+
+@bot.on_callback_query(filters.regex("commands_info"))
+async def commands_info(client, callback_query):
+    await callback_query.message.edit_text(
+        "🧾 *Command List*\n\n"
+        "`/connect` - connect a userbot account\n"
+        "`.amraid <count> <message_link>` - start army raid\n"
+        "`.armyjoin <group_link>` - join group from connected accounts\n"
+        "`.addbot <bot_username>` - add bot to joined groups\n"
+        "`.gactive` - start group spam\n"
+        "`.gactivemsg <msg1>|<msg2>` - save spam messages\n"
+        "`.gstop` / `.gactiveoff` - stop group spam\n"
+        "`.sg <user>` - search user history\n"
+        "`.status` - bot status check\n"
+        "`.premium` - premium emoji message\n",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Help", callback_data="help_info")],
+            [InlineKeyboardButton("✨ Premium", callback_data="premium_info")],
+            [InlineKeyboardButton("Close", callback_data="close")]
+        ])
+    )
+
+
+@bot.on_callback_query(filters.regex("premium_info"))
+async def premium_info(client, callback_query):
+    await callback_query.answer("✨ Premium mode activated! \nEnjoy premium emoji flair. ✨🔥💎", show_alert=True)
+    await callback_query.message.reply_text(
+        "🌟 *Premium Emoji Message* 🌟\n\n"
+        "Welcome to premium access! Here is your exclusive emoji message:\n"
+        "✨💎🔥 PREMIUM ACTIVE 🔥💎✨\n\n"
+        "Use `.premium` to see this message again.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Close", callback_data="close")]])
+    )
+
+
 @bot.on_callback_query(filters.regex("more_commands"))
 async def more_commands(client, callback_query):
     await callback_query.answer(
@@ -460,6 +669,96 @@ async def more_commands(client, callback_query):
 async def close_handler(client, callback_query):
     await callback_query.message.delete()
     await callback_query.answer("✅ Closed", show_alert=False)
+
+
+@bot.on_message(filters.private & filters.command("premium", prefixes="."))
+async def premium_cmd(client, message):
+    await message.reply_text(
+        "🌟 *Premium Emoji Message* 🌟\n\n"
+        "Welcome to premium access! Here is your exclusive emoji message:\n"
+        "✨💎🔥 PREMIUM ACTIVE 🔥💎✨",
+        quote=True
+    )
+
+@bot.on_message(filters.private & filters.command("armyjoin", prefixes="."))
+async def army_join_cmd(client, message):
+    if not is_owner(message.from_user.id):
+        return await message.reply_text("❌ Owner only command.")
+
+    if len(message.command) < 2:
+        return await message.reply_text("Usage: .armyjoin <group_link>")
+
+    invite_link = message.command[1]
+    await message.reply_text("⏳ Joining the group from all connected accounts...")
+
+    tasks = []
+    for uid, userbot in connected_clients.items():
+        tasks.append(asyncio.create_task(connect_and_join_group(userbot, invite_link)))
+
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    successful = sum(1 for result in results if isinstance(result, tuple) and result[0])
+    failed = len(results) - successful
+    await message.reply_text(f"✅ Army join complete. Joined: {successful} | Failed: {failed}")
+
+
+@bot.on_message(filters.private & filters.command("amraid", prefixes="."))
+async def amraid_cmd(client, message):
+    if not is_owner(message.from_user.id):
+        return await message.reply_text("❌ Owner only command.")
+
+    if len(message.command) < 2:
+        return await message.reply_text("Usage: .amraid <count> <message_link> or .amraid <message_link>")
+
+    count = 1
+    parsed = None
+
+    if len(message.command) == 2:
+        parsed = parse_message_link(message.command[1])
+        if not parsed:
+            return await message.reply_text("Usage: .amraid <count> <message_link> or .amraid <message_link>")
+    else:
+        if message.command[1].isdigit():
+            count = int(message.command[1])
+            parsed = parse_message_link(message.command[2])
+            if not parsed:
+                return await message.reply_text("❌ Invalid message link.")
+        else:
+            parsed = parse_message_link(message.command[1])
+            if parsed:
+                count = 1
+            else:
+                return await message.reply_text("Usage: .amraid <count> <message_link> or .amraid <message_link>")
+
+    chat_identifier, message_id = parsed
+    await message.reply_text(f"🚀 Starting army raid on message {message_id} in {chat_identifier} for {count} messages...")
+
+    tasks = []
+    for uid, userbot in connected_clients.items():
+        tasks.append(asyncio.create_task(raid_target_message(userbot, chat_identifier, message_id, count)))
+
+    await asyncio.gather(*tasks, return_exceptions=True)
+    await message.reply_text("✅ Army raid complete.")
+
+
+@bot.on_message(filters.private & filters.command("addbot", prefixes="."))
+async def addbot_cmd(client, message):
+    if not is_owner(message.from_user.id):
+        return await message.reply_text("❌ Owner only command.")
+
+    if len(message.command) < 2:
+        return await message.reply_text("Usage: .addbot <bot_username>")
+
+    bot_username = message.command[1].lstrip("@")
+    await message.reply_text(f"⏳ Adding @{bot_username} to all joined groups from connected accounts...")
+
+    tasks = []
+    for uid, userbot in connected_clients.items():
+        tasks.append(asyncio.create_task(add_bot_to_all_groups(userbot, bot_username)))
+
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    total_added = sum(result for result in results if isinstance(result, int))
+    await message.reply_text(f"✅ Bot add process complete. Total added to groups: {total_added}")
+
 
 @bot.on_message(filters.command("connect") & filters.private)
 async def connect_cmd(client, message):
