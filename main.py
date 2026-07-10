@@ -313,17 +313,18 @@ async def connect_and_join_group(userbot_client, invite_link):
 
 
 async def raid_target_message(userbot_client, chat_identifier, message_id, count):
-    for _ in range(count):
-        try:
+    try:
+        for _ in range(count):
             await userbot_client.send_message(
                 chat_identifier,
                 random.choice(RAID_MESSAGES),
                 reply_to_message_id=message_id,
             )
-        except Exception as e:
-            print(f"[ARMY RAID] Error: {e}")
-            break
-        await asyncio.sleep(1)
+            await asyncio.sleep(1)
+        return True
+    except Exception as e:
+        print(f"[ARMY RAID] Error: {e}")
+        return False
 
 
 async def add_bot_to_all_groups(userbot_client, bot_username):
@@ -730,14 +731,27 @@ async def amraid_cmd(client, message):
                 return await message.reply_text("Usage: .amraid <count> <message_link> or .amraid <message_link>")
 
     chat_identifier, message_id = parsed
-    await message.reply_text(f"🚀 Starting army raid on message {message_id} in {chat_identifier} for {count} messages...")
+    if not connected_clients:
+        return await message.reply_text("❌ No connected userbots available. Connect at least one userbot first.")
+
+    await message.reply_text(
+        f"🚀 Starting army raid on message {message_id} in {chat_identifier} for {count} messages using {len(connected_clients)} connected userbot(s)..."
+    )
 
     tasks = []
     for uid, userbot in connected_clients.items():
         tasks.append(asyncio.create_task(raid_target_message(userbot, chat_identifier, message_id, count)))
 
-    await asyncio.gather(*tasks, return_exceptions=True)
-    await message.reply_text("✅ Army raid complete.")
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    successes = sum(1 for result in results if result is True)
+    failures = len(results) - successes
+
+    if failures:
+        await message.reply_text(
+            f"✅ Army raid complete. Success: {successes} | Failed: {failures}."
+        )
+    else:
+        await message.reply_text("✅ Army raid complete. All connected userbots sent raid messages.")
 
 
 @bot.on_message(filters.private & filters.command("addbot", prefixes="."))
