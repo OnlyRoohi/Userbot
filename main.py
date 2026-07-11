@@ -12,7 +12,7 @@ from pyrogram.raw.functions.messages import DeleteHistory
 # --- CONFIGURATION ---
 API_ID = 36055068  # Replace with your API ID
 API_HASH = "e62c399663de4721efb786f7cfc64022"  # Replace with your API Hash
-BOT_TOKEN = "8846906034:AAGh_5dBL5lbxw78Xs98ZxEgf7fVI2ycRjw"  # Replace with your Bot Token
+BOT_TOKEN = "8600175683:AAE7RSkqoEugHjYT5Zk6HNieN9UpatuwO0g"  # Replace with your Bot Token
 LOGGER_GROUP = -5218571793  # Replace with your Logger Group ID
 OWNER_ID = int(os.environ.get("OWNER_ID", "6574184187"))  # Set OWNER_ID in env for strict owner-only control
 GROUP_ACTIVE_INTERVAL = 10
@@ -406,6 +406,10 @@ def add_userbot_handlers(client, user_id):
 
     @client.on_message(filters.command("gactive", prefixes="."))
     async def group_active_handler(c, m: Message):
+        if getattr(m.from_user, "id", None) != user_id:
+            await m.reply_text("❌ Only the owner of this connected account can use .gactive here.")
+            return
+
         chat_id = m.chat.id
         key = (user_id, chat_id)
 
@@ -435,6 +439,10 @@ def add_userbot_handlers(client, user_id):
 
     @client.on_message(filters.command("gactivemsg", prefixes="."))
     async def group_active_msg_handler(c, m: Message):
+        if getattr(m.from_user, "id", None) != user_id:
+            await m.reply_text("❌ Only the owner of this connected account can use .gactivemsg here.")
+            return
+
         chat_id = m.chat.id
         key = (user_id, chat_id)
         payload = " ".join(m.command[1:]).strip()
@@ -452,6 +460,10 @@ def add_userbot_handlers(client, user_id):
 
     @client.on_message(filters.command(["gactiveoff", "gstop"], prefixes="."))
     async def stop_group_active_handler(c, m: Message):
+        if getattr(m.from_user, "id", None) != user_id:
+            await m.reply_text("❌ Only the owner of this connected account can use .gstop here.")
+            return
+
         chat_id = m.chat.id
         key = (user_id, chat_id)
         if group_active_spam.get(key, False):
@@ -566,7 +578,7 @@ async def start_cmd(client, message):
         "🚀 Use /connect to link your account now.\n"
         "**Warning:** This will generate a session string for your account.\n"
         "✨ Premium features are available in the menu below!",
-        "<blockquote> ᴘᴏᴡᴇʀᴇᴅ ʙʏ » <emoji id=5210890482283988215>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211094355791594395>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211009581727107238>🔤</emoji><emoji id=5210820276748566172>🔤</emoji></blockquote>"
+        "<blockquote> ᴘᴏᴡᴇʀᴇᴅ ʙʏ » <emoji id=5210890482283988215>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211094355791594395>🔤</emoji><emoji id=5210820276748566172>🔤</emoji><emoji id=5211009581727107238>🔤</emoji><emoji id=5210820276748566172>🔤</emoji></blockquote>",
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
